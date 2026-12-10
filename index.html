@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7">
+<meta name="description" content="按官方 API 刊例价计算 Token 折扣后的输入价与输出价，并可直接联系 iMatrix 洽谈采购。">
+<title>token费用计算器</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+  :root{
+    --bg:#f5f5f7; --surface:#ffffff; --ink:#1d1d1f; --sub:#86868b;
+    --line:#d2d2d7; --accent:#0071e3; --accent-d:#0077ed; --ok:#248a3d;
+    --radius-lg:8px; --radius-xl:12px; --radius-2xl:16px; --radius-3xl:24px; --radius-pill:980px;
+    --ease:cubic-bezier(0.22,1,0.36,1);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.47;
+    padding:calc(env(safe-area-inset-top) + 24px) 16px calc(env(safe-area-inset-bottom) + 40px);
+  }
+  .wrap{max-width:440px;margin:0 auto;}
+
+  /* 具名文本样式 */
+  .heading-3{font-size:30px;line-height:36px;font-weight:600;letter-spacing:-.02em;}
+  .body-5{font-size:14px;line-height:20px;font-weight:500;}
+  .title-4{font-size:14px;line-height:20px;font-weight:500;}
+  .caption-5{font-size:12px;line-height:16px;font-weight:400;}
+
+  .hd{text-align:center;margin-bottom:8px;}
+  .hd h1{margin:0;}
+  .meta{color:var(--sub);margin:8px 0 0;}
+
+  .card{background:var(--surface);border-radius:var(--radius-3xl);padding:24px 20px;margin-top:24px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.06);}
+  .label{color:var(--sub);margin:24px 0 12px;}
+  .label.first{margin-top:0;}
+
+  /* iOS 分段控件 */
+  .segmented{display:flex;background:var(--bg);border-radius:var(--radius-xl);padding:4px;gap:2px;}
+  .segmented button{flex:1;border:0;background:transparent;color:var(--ink);font-size:14px;line-height:20px;font-weight:500;
+    padding:8px 4px;border-radius:var(--radius-lg);cursor:pointer;transition:background .3s var(--ease),box-shadow .3s var(--ease),transform .3s var(--ease);}
+  .segmented button.active{background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.12);font-weight:600;}
+  .segmented button:active{transform:scale(.98);}
+
+  select,.inp{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-xl);
+    padding:12px 16px;font-size:16px;line-height:24px;color:var(--ink);font-family:inherit;outline:none;appearance:none;
+    transition:border-color .3s var(--ease),box-shadow .3s var(--ease);}
+  select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 5l4 4 4-4' fill='none' stroke='%2386868b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 16px center;background-size:14px;padding-right:44px;}
+  select:focus,.inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.18);}
+  .note{color:var(--sub);margin-top:8px;word-break:break-all;}
+
+  .official{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);
+    border-radius:var(--radius-xl);padding:12px 16px;margin-top:12px;}
+  .official .l{color:var(--sub);}
+  .official .l b{display:block;color:var(--ink);margin-bottom:2px;}
+  .official a{color:var(--accent);text-decoration:none;white-space:nowrap;border:1px solid var(--accent);
+    border-radius:var(--radius-pill);padding:4px 12px;font-size:12px;line-height:16px;font-weight:600;
+    transition:background .3s var(--ease),transform .3s var(--ease);}
+  .official a:hover{background:#e8f2ff;}
+  .official a:active{transform:scale(.98);}
+
+  .origin{display:flex;gap:12px;margin-top:12px;}
+  .origin>div{flex:1;background:var(--bg);border-radius:var(--radius-xl);padding:12px;min-width:0;}
+  .origin .k{color:var(--sub);font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .origin .v{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:4px;}
+
+  .more{margin-top:12px;border:1px solid var(--line);border-radius:var(--radius-xl);}
+  .more summary{list-style:none;cursor:pointer;padding:12px 16px;color:var(--accent);font-size:14px;line-height:20px;font-weight:500;}
+  .more summary::-webkit-details-marker{display:none;}
+  .more summary::after{content:"\203A";float:right;color:var(--sub);transition:transform .3s var(--ease);}
+  .more[open] summary::after{transform:rotate(90deg);}
+  .more summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--radius-xl);}
+  .more .body{padding:0 16px 16px;color:var(--sub);font-size:14px;line-height:20px;}
+  .more .body b{color:var(--ok);font-size:20px;line-height:28px;font-weight:600;}
+
+  .tags{display:flex;flex-wrap:wrap;gap:8px;}
+  .tags button{border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:14px;line-height:20px;font-weight:500;
+    padding:8px 16px;border-radius:var(--radius-pill);cursor:pointer;
+    transition:background .3s var(--ease),border-color .3s var(--ease),transform .3s var(--ease);}
+  .tags button.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+  .tags button:hover{border-color:var(--accent);}
+  .tags button:active{transform:scale(.98);}
+  .tags button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+  .result{background:var(--bg);border-radius:var(--radius-2xl);padding:16px;margin-top:24px;}
+  .result .row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;gap:12px;}
+  .result .row+.row{border-top:1px solid var(--line);}
+  .result .k{color:var(--sub);font-size:14px;line-height:20px;}
+  .result .v{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .result .v.save{color:var(--ok);font-size:20px;line-height:28px;}
+  .unit{color:var(--sub);margin-top:12px;}
+
+  .primary{display:block;width:100%;border:0;background:var(--accent);color:#fff;border-radius:var(--radius-pill);
+    padding:12px 16px;font-size:16px;line-height:24px;font-weight:600;cursor:pointer;margin-top:24px;
+    transition:background .3s var(--ease),transform .3s var(--ease),box-shadow .3s var(--ease);}
+  .primary:hover{background:var(--accent-d);box-shadow:0 4px 16px rgba(0,113,227,.28);}
+  .primary:active{transform:scale(.98);}
+  .primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+  .tip{color:var(--sub);text-align:center;margin-top:12px;}
+
+  @media (max-width:390px){
+    .card{padding:20px 16px;}
+    .result .v{font-size:20px;line-height:28px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <h1 class="heading-3">token费用计算器</h1>
+    <p class="meta caption-5">按官方 API 刊例价计算折扣后价格 ｜ 数据更新 2026 年 12 月 10 日</p>
+  </header>
+
+  <main>
+    <section class="card" aria-label="价格计算">
+      <div class="label title-4 first">选择厂商</div>
+      <div class="segmented" id="tabs" role="tablist">
+        <button data-v="OpenAI" class="active" role="tab" aria-selected="true">OpenAI</button>
+        <button data-v="Anthropic" role="tab" aria-selected="false">Anthropic</button>
+        <button data-v="Google" role="tab" aria-selected="false">Google</button>
+      </div>
+
+      <div class="label title-4">选择型号</div>
+      <select id="model" aria-label="型号"></select>
+      <div class="note caption-5" id="modelNote"></div>
+      <div class="official">
+        <div class="l caption-5"><b class="body-5">官方 API 刊例价</b>点开可核对当前报价</div>
+        <a id="officialLink" href="https://openai.com/api/pricing/" target="_blank" rel="noopener">查看官网</a>
+      </div>
+
+      <div class="origin">
+        <div><div class="k">输入价</div><div class="v" id="inPrice">—</div></div>
+        <div><div class="k">输出价</div><div class="v" id="outPrice">—</div></div>
+      </div>
+
+      <details class="more">
+        <summary>展开完整价目（含缓存价说明）</summary>
+        <div class="body">
+          缓存读取价：<b id="cachePrice">—</b> 美元 / 每 100 万 token
+          <div class="caption-5" id="cacheNote"></div>
+        </div>
+      </details>
+
+      <div class="label title-4">选择折扣档位</div>
+      <div class="tags" id="tags">
+        <button data-v="100" class="active">原价</button>
+        <button data-v="90">9 折</button>
+        <button data-v="80">8 折</button>
+        <button data-v="70">7 折</button>
+        <button data-v="60">6 折</button>
+      </div>
+
+      <div class="label title-4">自定义折扣率（选填）</div>
+      <input class="inp" id="custom" type="number" inputmode="decimal" placeholder="填 85 表示 8.5 折，留空则用上方档位" aria-label="自定义折扣率">
+
+      <div class="result" aria-live="polite">
+        <div class="row"><span class="k">折后输入价</span><span class="v" id="rIn">—</span></div>
+        <div class="row"><span class="k">折后输出价</span><span class="v" id="rOut">—</span></div>
+        <div class="row"><span class="k">每百万 token 节省</span><span class="v save" id="rSave">—</span></div>
+      </div>
+      <p class="unit caption-5">按官方标准刊例价计算，单位：美元 / 每 100 万 token</p>
+
+      <button class="primary" id="order">联系 iMatrix 洽谈</button>
+      <p class="tip caption-5">点击后调起邮件，自动填入型号与折后价，发送至 erichuang@imatrix.cc</p>
+    </section>
+
+  </main>
+</div>
+
+<script src="prices.js"></script>
+<script>
+var OFFICIAL = window.OFFICIAL;
+var PRICES = window.PRICES;
+var vendor = "OpenAI", rate = 100;
+var $ = function(id){ return document.getElementById(id); };
+
+function fmt(n){
+  if(!isFinite(n)) return "—";
+  return String(Math.round(n * 1e6) / 1e6);
+}
+function currentModel(){
+  var list = PRICES[vendor];
+  return list[+$("model").value] || list[0];
+}
+function fillModels(){
+  $("model").innerHTML = PRICES[vendor].map(function(m,i){
+    return '<option value="'+i+'">'+m.name+'</option>';
+  }).join("");
+  refresh();
+}
+function cacheTip(v){
+  if(v === "OpenAI")   return "OpenAI 缓存写入价等于输入价，此处为缓存命中时的读取价。";
+  if(v === "Anthropic")return "Anthropic 缓存写入另计，此处为缓存读取价，写入价见型号说明。";
+  if(v === "Google")   return "Google 为隐式缓存，按 token 计读取价，另按缓存存储时长计费。";
+  return "";
+}
+function refresh(){
+  var m = currentModel();
+  $("inPrice").textContent = "$" + fmt(m.in);
+  $("outPrice").textContent = "$" + fmt(m.out);
+  $("cachePrice").textContent = (m.cache !== undefined) ? "$" + fmt(m.cache) : "—";
+  $("modelNote").textContent = m.note || "";
+  $("cacheNote").textContent = cacheTip(vendor);
+  var custom = parseFloat($("custom").value);
+  var eff = (custom > 0 && custom <= 100) ? custom : rate;
+  $("rIn").textContent = "$" + fmt(m.in * eff / 100);
+  $("rOut").textContent = "$" + fmt(m.out * eff / 100);
+  $("rSave").textContent = "$" + fmt((m.in + m.out) * (1 - eff/100));
+}
+
+$("tabs").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  document.querySelectorAll("#tabs button").forEach(function(t){ t.classList.remove("active"); t.setAttribute("aria-selected","false"); });
+  b.classList.add("active"); b.setAttribute("aria-selected","true");
+  vendor = b.dataset.v;
+  $("officialLink").href = OFFICIAL[vendor];
+  fillModels();
+});
+$("tags").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  document.querySelectorAll("#tags button").forEach(function(t){ t.classList.remove("active"); });
+  b.classList.add("active");
+  rate = parseFloat(b.dataset.v);
+  $("custom").value = "";
+  refresh();
+});
+$("model").addEventListener("change", refresh);
+$("custom").addEventListener("input", refresh);
+$("order").addEventListener("click", function(){
+  var m = currentModel();
+  var custom = parseFloat($("custom").value);
+  var eff = (custom > 0 && custom <= 100) ? custom : rate;
+  var email = "erichuang@imatrix.cc";
+  var discountText = (eff === 100) ? "原价" : (fmt(eff/10) + "折");
+  var subject = "Token采购咨询 - " + m.name + " - " + discountText;
+  var body = [
+    "您好，",
+    "",
+    "我想咨询以下 Token 采购报价：",
+    "厂商：" + vendor,
+    "型号：" + m.name,
+    "官方刊例价：输入 $" + fmt(m.in) + " / 输出 $" + fmt(m.out) + "（每100万token）",
+    "折扣：" + discountText + "（" + fmt(eff) + "%）",
+    "折后价：输入 $" + fmt(m.in*eff/100) + " / 输出 $" + fmt(m.out*eff/100) + "（每100万token）",
+    "",
+    "请回复可成交价格及采购流程，谢谢！"
+  ].join("\n");
+  window.location.href = "mailto:" + email
+    + "?subject=" + encodeURIComponent(subject)
+    + "&body=" + encodeURIComponent(body);
+});
+
+fillModels();
+</script>
+</body>
+</html>
