@@ -183,9 +183,10 @@ var vendor = "OpenAI", rate = 100;
 var $ = function(id){ return document.getElementById(id); };
 
 function fmt(n){
-  if(!isFinite(n)) return "—";
+  if(n === null || n === undefined || !isFinite(n)) return "—";
   return String(Math.round(n * 1e6) / 1e6);
 }
+function money(n){ var v = fmt(n); return v === "—" ? "—" : "$" + v; }
 function currentModel(){
   var list = PRICES[vendor];
   return list[+$("model").value] || list[0];
@@ -204,16 +205,17 @@ function cacheTip(v){
 }
 function refresh(){
   var m = currentModel();
-  $("inPrice").textContent = "$" + fmt(m.in);
-  $("outPrice").textContent = "$" + fmt(m.out);
-  $("cachePrice").textContent = (m.cache !== undefined) ? "$" + fmt(m.cache) : "—";
-  $("modelNote").textContent = m.note || "";
+  var pending = m.pending === true || m.in === null || m.out === null;
+  $("inPrice").textContent = money(m.in);
+  $("outPrice").textContent = money(m.out);
+  $("cachePrice").textContent = money(m.cache);
+  $("modelNote").textContent = (pending ? "【待核】" : "") + (m.note || "") + (pending ? " 价格未抓全，暂不可计算" : "");
   $("cacheNote").textContent = cacheTip(vendor);
   var custom = parseFloat($("custom").value);
   var eff = (custom > 0 && custom <= 100) ? custom : rate;
-  $("rIn").textContent = "$" + fmt(m.in * eff / 100);
-  $("rOut").textContent = "$" + fmt(m.out * eff / 100);
-  $("rSave").textContent = "$" + fmt((m.in + m.out) * (1 - eff/100));
+  $("rIn").textContent = pending ? "待核" : money(m.in * eff / 100);
+  $("rOut").textContent = pending ? "待核" : money(m.out * eff / 100);
+  $("rSave").textContent = pending ? "待核" : money((m.in + m.out) * (1 - eff/100));
 }
 
 $("tabs").addEventListener("click", function(e){
@@ -236,6 +238,11 @@ $("model").addEventListener("change", refresh);
 $("custom").addEventListener("input", refresh);
 $("order").addEventListener("click", function(){
   var m = currentModel();
+  if(m.pending === true || m.in === null || m.out === null){
+    $("order").textContent = "该型号价格待核，暂不能咨询";
+    setTimeout(function(){ $("order").textContent = "联系 iMatrix 洽谈"; }, 2000);
+    return;
+  }
   var custom = parseFloat($("custom").value);
   var eff = (custom > 0 && custom <= 100) ? custom : rate;
   var email = "erichuang@imatrix.cc";
